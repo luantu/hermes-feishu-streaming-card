@@ -298,6 +298,14 @@ grep "command card adapter methods installed" ~/Library/Logs/Hermes/gateway.erro
   （与 heartbeat/background-task 同列）。
 - 重启完成（restarted）保持纯文本契约（用户此前要求），plain_text 按通知自身
   语言输出（中文通知不再被替换成英文常量）。
+  **2026-11-10 反转（Bailey）：改为 notice 小卡。** 两个 profile 同时重启时，一个发
+  "重启完成"（纯文本）、一个发 "网关上线"（卡片），同一句 "♻️ 网关已上线——Hermes 已
+  恢复就绪。" 出现两种外观（"发送的地方没错…都走 notice 的小卡"）。现在完成通知直接
+  归类为 `gateway-online`：同标题、同本地化正文、同内容键 notice_id（重复只更新自己
+  那张卡），`plain_text` 不再被任何通知声明。现场验证：2026-11-10 10:48 重启产生
+  3 条通知（default→群、default→DM、coach→coach 群）全部为 notice 卡，无原生回退。
+  附带发现：default bot 曾尝试往 coach 群发卡片被飞书 230002（不在会话）拒绝 →
+  HFC 按设计回退文本；该路由问题独立于本次呈现统一。
 - `notice_producers` 双语常量集合（ONLINE_TEXTS / SHUTDOWN_NOTICE_TEXTS /
   RESTARTED_TEXTS），recall 身份识别在中英两种文案下都成立。
 - **send 包装层转卡**（`_hfc_send_with_native_command_result_card`）：识别到的

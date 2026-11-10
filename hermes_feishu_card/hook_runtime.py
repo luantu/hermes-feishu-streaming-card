@@ -5187,25 +5187,25 @@ def _hfc_classify_system_notice(content: Any) -> dict[str, Any] | None:
         "♻ 网关已成功重启。你的会话继续有效。",
         "♻️ 网关已成功重启。你的会话继续有效。",
     }:
-        # Maintainer note (contract change): this notice is delivered as PLAIN TEXT, not a card.
+        # Maintainer note (contract history): this notice went card -> plain text -> card.
         #
-        # It used to render as a card titled "Gateway 重启完成" — a duplicate of the home-channel
-        # line in different words, arriving with a status pill and a metrics row it never had
-        # ("已完成 · 0s · Unknown · ↑0 · ↓0 · ctx 0/0 0%"). The user asked for the two surfaces to
-        # read the same and for the card to go: "可以改成不发卡片。发♻️ Gateway online — Hermes is
-        # back and ready." `_hfc_send_system_notice_card` honours `plain_text` by sending exactly
-        # this line through the adapter's own text send; `title`/`level`/`content` stay for the
-        # classification contract and any caller that still renders one.
+        # It first rendered as a "Gateway 重启完成" card, then Bailey asked for the shared
+        # online LINE instead ("可以改成不发卡片。发♻️ Gateway online — Hermes is back and
+        # ready."), and on 2026-11-10 asked for the opposite of that split: the restart
+        # completion and the gateway-online notice must BOTH arrive as the same small
+        # notice card ("发送的地方没错…都走 notice 的小卡"). So it now classifies as the
+        # online notice itself: same title, same localized body line, same content-keyed
+        # id (a repeat updates its card instead of stacking another one).
         return {
-            "title": "Gateway 重启完成", "level": "success",
-            "notice_kind": "gateway-restart", "notice_id": "gateway-restart-ready",
+            "title": "Gateway 已上线", "level": "success",
+            "notice_kind": "gateway-online",
+            "notice_id": _hfc_content_notice_id(
+                "gateway-online",
+                _HFC_GATEWAY_ONLINE_TEXT_ZH if "网关" in text else _HFC_GATEWAY_ONLINE_TEXT,
+            ),
             "notice_terminal": True,
-            "content": "Gateway 已重启完成，会话已保留。现在可以发送新任务。",
-            # Keep the plain-text surface in the notice's own locale: a Chinese
-            # notice must not be rewritten into the English constant.
-            "plain_text": (
-                "♻️ 网关已上线——Hermes 已恢复就绪。"
-                if "网关" in text else _HFC_GATEWAY_ONLINE_TEXT
+            "content": (
+                _HFC_GATEWAY_ONLINE_TEXT_ZH if "网关" in text else _HFC_GATEWAY_ONLINE_TEXT
             ),
         }
     if text.startswith("📬 No home channel is set for Feishu."):
@@ -5457,6 +5457,7 @@ def _hfc_self_improvement_notice(text: str) -> dict[str, Any]:
 
 
 _HFC_GATEWAY_ONLINE_TEXT = "♻️ Gateway online — Hermes is back and ready."
+_HFC_GATEWAY_ONLINE_TEXT_ZH = "♻️ 网关已上线——Hermes 已恢复就绪。"
 
 
 def _hfc_notice_plain_text(notice: Any) -> str | None:

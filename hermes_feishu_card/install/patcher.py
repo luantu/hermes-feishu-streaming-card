@@ -2780,6 +2780,16 @@ def _render_hook_exception_handler(indent: str, newline: str):
             f"+ _hfc_exc.__class__.__name__ + \": \" + str(_hfc_exc), "
             f"file=_hfc_sys.stderr){newline}"
         ),
+        # The hook gives up and Hermes falls back to its native path, so this line is
+        # often the only trace of a shape mismatch after a Hermes upgrade. Print the
+        # innermost frames too: the class name alone cannot locate the call site.
+        f"{deeper_indent}import traceback as _hfc_tb{newline}",
+        (
+            f"{deeper_indent}print(\"[hermes-feishu-card] hook trace: \" "
+            f"+ \" <- \".join(f\"{{f.filename.rsplit('/', 1)[-1]}}:{{f.lineno}} {{f.name}}\" "
+            f"for f in _hfc_tb.extract_tb(_hfc_exc.__traceback__)[-4:]), "
+            f"file=_hfc_sys.stderr){newline}"
+        ),
         f"{inner_indent}except Exception:{newline}",
         f"{deeper_indent}pass{newline}",
     ]

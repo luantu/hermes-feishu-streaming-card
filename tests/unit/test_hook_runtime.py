@@ -13741,13 +13741,17 @@ def test_paused_approval_outage_does_not_turn_into_denial(monkeypatch):
     )
     assert result['choice'] == 'once'
 
-@pytest.mark.parametrize('text,title,level', [
-    ('⏳ Gateway is restarting and is not accepting new work right now.', 'Gateway 正在重启', 'warning'),
-    ('♻ Gateway restarted successfully. Your session continues.', 'Gateway 重启完成', 'success'),
+@pytest.mark.parametrize('text,kind,title,level', [
+    ('⏳ Gateway is restarting and is not accepting new work right now.',
+     'gateway-restart', 'Gateway 正在重启', 'warning'),
+    # 2026-11-10: the completion notice is the SAME small notice card as the
+    # gateway-online one, so both surfaces read identically.
+    ('♻ Gateway restarted successfully. Your session continues.',
+     'gateway-online', 'Gateway 已上线', 'success'),
 ])
-def test_restart_notices_are_explicit_snapshots_not_running_heartbeats(text, title, level):
+def test_restart_notices_are_explicit_snapshots_not_running_heartbeats(text, kind, title, level):
     notice = hook_runtime._hfc_classify_system_notice(text)
-    assert notice['notice_kind'] == 'gateway-restart'
+    assert notice['notice_kind'] == kind
     assert notice['title'] == title
     assert notice['level'] == level
     assert notice['notice_terminal'] is True
@@ -13758,28 +13762,30 @@ def test_restart_notices_are_explicit_snapshots_not_running_heartbeats(text, tit
     assert '预计' not in payload['data']['content']
 
 
-def test_restart_completion_notice_is_sent_as_text_not_a_card(monkeypatch):
-    """The restart-completion notice goes out as the shared online line, not a card.
+def test_restart_completion_notice_is_sent_as_a_notice_card(monkeypatch):
+    """The restart-completion notice is the shared online LINE, delivered as a card.
 
-    Maintainer note (contract change): it rendered as a "Gateway 重启完成" card — the same news the
-    home channel gets, in different words, with a status pill and a metrics row it never had. The
-    user asked for the plain line instead ("可以改成不发卡片。发♻️ Gateway online — Hermes is back
-    and ready."), so the notice declares `plain_text` and no card payload may be posted.
+    Contract history: card ("Gateway 重启完成") -> plain text (the user asked for the shared
+    line) -> card again on 2026-11-10 ("发送的地方没错…都走 notice 的小卡"). It now reuses the
+    gateway-online classification, so a restart completion and a fresh online notice render
+    the same small card in their own chat.
     """
-    sent = []
+    sent, posts = [], []
 
     class FakeAdapter:
         async def _hfc_original_send(self, chat_id, content, reply_to=None, metadata=None):
             sent.append((chat_id, content))
             return SimpleNamespace(success=True, message_id="om_plain")
 
-    async def no_card(url, payload, timeout):
-        assert url.endswith("/recall/schedule"), "restart completion must not post a card"
-        assert payload["notice_family"] == "restart"
-        assert payload["record_only"] is True
-        return {"ok": True}
+    async def post(url, payload, timeout):
+        posts.append((url, payload))
+        return {"ok": True, "applied": True, "delivery": {"outcome": "delivered"}}
 
-    monkeypatch.setattr(hook_runtime, "_post_json_ordered_response", no_card)
+    monkeypatch.setattr(hook_runtime, "load_runtime_config", lambda: SimpleNamespace(
+        enabled=True, event_url="http://127.0.0.1:8765/events", timeout_seconds=0.1))
+    monkeypatch.setattr(hook_runtime, "_hfc_direct_card_allowed_async",
+                        lambda chat_id: asyncio.sleep(0, result=True))
+    monkeypatch.setattr(hook_runtime, "_post_json_ordered_response", post)
 
     result = asyncio.run(
         hook_runtime._hfc_send_system_notice_card(
@@ -13790,23 +13796,27 @@ def test_restart_completion_notice_is_sent_as_text_not_a_card(monkeypatch):
     )
 
     assert result.success is True
-    assert sent == [("oc_fixture", hook_runtime._HFC_GATEWAY_ONLINE_TEXT)]
-    assert "Gateway 重启完成" not in sent[0][1]
+    assert sent == [], "the completion notice must not also go out as native text"
+    [(url, payload)] = posts
+    assert payload["event"] == "system.notice"
+    assert payload["data"]["notice_kind"] == "gateway-online"
+    assert payload["data"]["content"] == hook_runtime._HFC_GATEWAY_ONLINE_TEXT
 
 
-def test_only_the_restart_completion_notice_skips_the_card():
-    """Every other notice keeps the card path — only the completion line is a plain text notice."""
-    ready = hook_runtime._hfc_classify_system_notice(
-        "♻ Gateway restarted successfully. Your session continues."
-    )
-    waiting = hook_runtime._hfc_classify_system_notice(
-        "⏳ Gateway is restarting and is not accepting new work right now."
-    )
-    compression = hook_runtime._hfc_classify_system_notice("ℹ️ 上下文压缩已推迟")
-
-    assert hook_runtime._hfc_notice_plain_text(ready) == hook_runtime._HFC_GATEWAY_ONLINE_TEXT
-    assert hook_runtime._hfc_notice_plain_text(waiting) is None
-    assert hook_runtime._hfc_notice_plain_text(compression) is None
+def test_no_gateway_notice_skips_the_card():
+    """No gateway notice declares the plain-text surface: restart, online, shutdown and the
+    compression notice all keep the notice-card path (2026-11-10)."""
+    for text in (
+        "♻ Gateway restarted successfully. Your session continues.",
+        "♻️ Gateway online — Hermes is back and ready.",
+        "♻️ 网关已上线——Hermes 已恢复就绪。",
+        "⏳ Gateway is restarting and is not accepting new work right now.",
+        "⚠️ Hermes is shutting down — your current task will be interrupted.",
+        "ℹ️ 上下文压缩已推迟",
+    ):
+        notice = hook_runtime._hfc_classify_system_notice(text)
+        assert notice is not None, text
+        assert hook_runtime._hfc_notice_plain_text(notice) is None, text
     assert hook_runtime._hfc_notice_plain_text(None) is None
 
 
@@ -13834,15 +13844,22 @@ def test_gateway_notices_classify_in_both_locales():
             assert hook_runtime._hfc_notice_plain_text(notice) is None, text
 
 
-def test_restart_completion_stays_plain_text_in_its_own_locale():
+def test_restart_completion_stays_in_its_own_locale_as_a_card():
     en = hook_runtime._hfc_classify_system_notice(
         "♻ Gateway restarted successfully. Your session continues."
     )
     zh = hook_runtime._hfc_classify_system_notice(
         "♻ 网关已成功重启。你的会话继续有效。"
     )
-    assert hook_runtime._hfc_notice_plain_text(en) == hook_runtime._HFC_GATEWAY_ONLINE_TEXT
-    assert hook_runtime._hfc_notice_plain_text(zh) == "♻️ 网关已上线——Hermes 已恢复就绪。"
+    assert en["content"] == hook_runtime._HFC_GATEWAY_ONLINE_TEXT
+    assert zh["content"] == hook_runtime._HFC_GATEWAY_ONLINE_TEXT_ZH
+    assert hook_runtime._hfc_notice_plain_text(en) is None
+    assert hook_runtime._hfc_notice_plain_text(zh) is None
+    # A repeated completion notice updates its own card, not a new one every time.
+    again = hook_runtime._hfc_classify_system_notice(
+        "♻️ 网关已成功重启。你的会话继续有效。"
+    )
+    assert again["notice_id"] == zh["notice_id"]
 
 
 def test_gateway_status_notices_take_the_independent_scope():
