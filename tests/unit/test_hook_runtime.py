@@ -13803,6 +13803,43 @@ def test_restart_completion_notice_is_sent_as_a_notice_card(monkeypatch):
     assert payload["data"]["content"] == hook_runtime._HFC_GATEWAY_ONLINE_TEXT
 
 
+_PAUSED_NOTICE = (
+    "⏸️ This conversation is paused: a previous turn did not finish when Hermes restarted, "
+    "and only you know whether to send it again. Your message is saved. Send /discard to drop "
+    "the lost turn and continue (it is not re-run), or /reset to start a fresh conversation."
+)
+
+
+def test_paused_conversation_notice_becomes_its_own_warning_card():
+    """A paused session used to be swallowed by the card-enabled full-answer heuristic.
+
+    The text is actionable operator state (it names /discard and /reset), so it must reach
+    the chat as a warning notice card and must never look like a duplicate answer.
+    """
+    notice = hook_runtime._hfc_classify_system_notice(_PAUSED_NOTICE)
+    assert notice["notice_kind"] == "session-paused"
+    assert notice["title"] == "会话已暂停"
+    assert notice["level"] == "warning"
+    assert notice["notice_terminal"] is True
+    assert hook_runtime._hfc_notice_plain_text(notice) is None
+    assert hook_runtime._hfc_looks_like_system_notice(_PAUSED_NOTICE) is True
+
+
+def test_transient_queue_and_restart_lines_stay_native_text():
+    """⏳ acknowledgements are transient progress, never cards (contract from 2025-09)."""
+    for text in (
+        "⏳ Hermes is restarting — your message is saved and will be answered when it is back.",
+        "⏳ Your message is saved and will be answered when the work running in this conversation finishes.",
+    ):
+        assert hook_runtime._hfc_classify_system_notice(text) is None, text
+
+
+def test_paused_notice_takes_the_independent_scope():
+    import inspect
+    source = inspect.getsource(hook_runtime._hfc_send_system_notice_card)
+    assert '"session-paused"' in source
+
+
 def test_no_gateway_notice_skips_the_card():
     """No gateway notice declares the plain-text surface: restart, online, shutdown and the
     compression notice all keep the notice-card path (2026-11-10)."""

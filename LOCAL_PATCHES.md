@@ -108,6 +108,23 @@ HFC 5.0.13，sidecar 自定义 launchd 服务、网关外置启动器，飞书�
 
 ---
 
+## 〇-N、会话暂停通知收卡（2026-11-24，本地新增补丁组）
+
+Hermes 的暂停通知（`⏸️ This conversation is paused: … Send /discard …`，来自
+`gateway/session_ingress.py`）走状态轨，HFC 分类器此前没有规则、`_hfc_looks_like_system_notice`
+也不含 `⏸` 标记 → 被"卡片房间抑制整篇答案"的启发式当作重复答案**静默吞掉**，用户永远
+不知道消息为何无人处理（2026-11-06 实测：群会话因 `unknown_execution` 暂停后通知未送达）。
+
+- `_hfc_classify_system_notice`：新增 `⏸️`/`⏸` 前缀 → `session-paused`（标题「会话已暂停」、
+  warning、terminal、内容哈希 id）；`_hfc_send_system_notice_card` 的独立作用域集合加入
+  `session-paused`（独立一条状态消息，不折进回合卡）。
+- `_hfc_looks_like_system_notice` 标记表新增 `⏸`：即使分类未命中，也不会再被当成答案抑制。
+- `⏳` 排队/重启确认行保持原生文本（瞬时进度，非卡片，既有契约）。
+- 测试：`test_paused_conversation_notice_becomes_its_own_warning_card`、
+  `test_transient_queue_and_restart_lines_stay_native_text`、独立作用域断言。
+
+---
+
 ## 〇-K、V5.0.12 合并记录（2026-11-02，v5.0.2 → v5.0.12）
 
 上游 **v5.0.2 → v5.0.12**（157 提交，tag v5.0.3…v5.0.12，169 文件 +36631/−768）。

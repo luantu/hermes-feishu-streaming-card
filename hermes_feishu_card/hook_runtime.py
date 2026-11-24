@@ -4771,6 +4771,7 @@ def _hfc_looks_like_system_notice(content: Any) -> bool:
             "working —",
             "working…",
             "⏳",
+            "⏸",
             "🔧",
             "💾",
             "⚠️",
@@ -5235,6 +5236,18 @@ def _hfc_classify_system_notice(content: Any) -> dict[str, Any] | None:
         # path also still works: `_hfc_edit_message_with_system_notice_card` falls back to the
         # original edit once classification returns None, so a refreshing status updates ONE line.
         return None
+    if text.startswith("⏸️") or text.startswith("⏸"):
+        # A paused conversation is actionable operator state (the text names /discard or
+        # /reset), not turn progress. It reaches the chat over the status rail, where the
+        # "card-enabled full answer" heuristic used to suppress it as a duplicate answer —
+        # the user then never learned why nothing runs. Card it instead (2026-11-24).
+        return {
+            "title": "会话已暂停",
+            "level": "warning",
+            "notice_kind": "session-paused",
+            "notice_id": _hfc_content_notice_id("session-paused", text),
+            "notice_terminal": True,
+        }
     if "caps context" in lowered and "auto-compaction" in lowered:
         return {
             "title": "上下文窗口提示",
@@ -5568,7 +5581,7 @@ async def _hfc_send_system_notice_card(
                     chat_id, str(content or ""), notice, anchor=message_id
                 )
             elif notice_kind in {"background-task", "gateway-shutdown", "gateway-online",
-                                 "model-fallback"}:
+                                 "model-fallback", "session-paused"}:
                 # Fork (LOCAL_PATCHES 3.5): gateway status notices (restarting /
                 # shutting down / back online) are standalone messages, not
                 # progress on the current turn — they get their own minimal
