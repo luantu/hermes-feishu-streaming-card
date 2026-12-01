@@ -310,7 +310,9 @@ def repair_split_table_rows(text: str) -> str:
     apart (``_table_row_join_separator``): a marker the model left open across the break
     is fused back into one run, while a break between two balanced runs is preserved as
     ``<br>`` — never dropped, and never a literal ``\\n``. A cell whose spill does not
-    restore the header's column count is left exactly as it was.
+    restore the header's column count is left exactly as it was. The break may also land
+    inside the LAST cell of a full-width row (``_row_continues_across_break``): that row
+    keeps the header's column count, so the unclosed marker is what identifies it.
     """
     if not text or "|" not in text:
         return text
@@ -341,7 +343,7 @@ def repair_split_table_rows(text: str) -> str:
             cells = _parse_markdown_row(row_line.rstrip("\r\n"))
             if cells is None:
                 break
-            if len(cells) < column_count and not _table_row_terminated(row_line):
+            if _row_continues_across_break(row_line, cells, column_count):
                 joined = _join_split_table_row(lines, index, column_count)
                 if joined is not None:
                     merged, consumed = joined
@@ -351,6 +353,33 @@ def repair_split_table_rows(text: str) -> str:
             repaired.append(row_line)
             index += 1
     return "".join(repaired)
+
+
+def _row_continues_across_break(
+    row_line: str, cells: list[str], column_count: int
+) -> bool:
+    """Does a blank line split this row, provably enough to rejoin it?
+
+    Two shapes reach the repair:
+
+    * the break truncated the row BEFORE its last columns — the row has fewer cells
+      than the header (``| **代价`` / blank / ``** | 无 | …``);
+    * the break landed INSIDE the last cell — the row still has the header's column
+      count but its final cell carries an unclosed bold marker and the row is not
+      pipe-terminated (``| **Free** | $0 | **约 1 亿 tokens`` / blank / ``** |``,
+      observed 2026-12-01). The marker must be odd so a complete cell never matches.
+
+    A terminated row is complete whatever its cell count, so it is never a candidate;
+    ``_join_split_table_row`` still proves the joined row restores the exact column
+    count, which is what keeps ordinary prose out of the table.
+    """
+    if _table_row_terminated(row_line):
+        return False
+    if len(cells) < column_count:
+        return True
+    if len(cells) > column_count:
+        return False
+    return row_line.rsplit("|", 1)[-1].count("**") % 2 == 1
 
 
 def _table_row_terminated(line: str) -> bool:

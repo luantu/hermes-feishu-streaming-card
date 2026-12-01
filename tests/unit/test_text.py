@@ -66,6 +66,52 @@ def test_only_a_provable_split_row_is_rejoined(text):
     assert repair_split_table_rows(text) == text
 
 
+_LAST_CELL_SPLIT = (
+    "| 方案 | 价格 | 每周额度 |\n"
+    "|---|---|---|\n"
+    "| **Free** | $0 | **约 1 亿 tokens\n"
+    "\n"
+    "** |\n"
+    "| Power | $20／月 | 5 亿 tokens |\n"
+)
+
+
+def test_break_inside_the_last_cell_of_a_full_width_row_is_rejoined():
+    """2026-12-01: the break landed inside the LAST cell, so the truncated row kept the
+    header's column count and the earlier rule (fewer cells) missed it. The unclosed
+    bold marker is what identifies this shape."""
+    repaired = repair_split_table_rows(_LAST_CELL_SPLIT)
+    assert "| **Free** | $0 | **约 1 亿 tokens** |\n" in repaired
+    assert repaired.count("**") % 2 == 0
+    table = [b for b in scan_markdown_blocks(repaired) if b.kind == "table"][0]
+    assert all(len(row) == 3 for row in table.table.rows)
+    assert repair_split_table_rows(repaired) == repaired
+
+
+def test_a_complete_tail_cell_is_never_rejoined():
+    """A balanced bold tail means the cell is complete (the trailing pipe is just
+    omitted); the following bold paragraph must stay a paragraph."""
+    text = (
+        "| a | b |\n"
+        "| --- | --- |\n"
+        "| 1 | **bold**\n"
+        "\n"
+        "**注意** | 这只是正文\n"
+    )
+    assert repair_split_table_rows(text) == text
+
+
+def test_a_row_wider_than_the_header_is_left_alone():
+    text = (
+        "| a | b |\n"
+        "| --- | --- |\n"
+        "| 1 | 2 | 3 | 4\n"
+        "\n"
+        "**说明** | 正文\n"
+    )
+    assert repair_split_table_rows(text) == text
+
+
 def test_streaming_arrival_without_the_continuation_yet_is_left_alone():
     partial = "| a | b | c |\n| --- | --- | --- |\n| **代价\n\n"
     assert repair_split_table_rows(partial) == partial
