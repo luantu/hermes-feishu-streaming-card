@@ -22,6 +22,7 @@ classifiers = [
 ]
 dependencies = [
   "aiohttp>=3.9",
+  "certifi>=2023.7.22",
   "PyYAML>=6.0",
 ]
 
