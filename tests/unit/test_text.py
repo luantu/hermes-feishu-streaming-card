@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from hermes_feishu_card.render import MAIN_CONTENT_CHUNK_CHARS
 import pytest
 
