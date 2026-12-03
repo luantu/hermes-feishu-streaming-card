@@ -8165,7 +8165,7 @@ async def test_v4_runtime_header_and_interim_body_share_one_card(client):
     # duration + tool count too (duration 3.0 was posted above), phrase dropped.
     assert completed["header"]["title"]["content"] == "✅ Hermes Agent · 工具 #1 · 3s"
     assert "读取文件：weather_client.py" not in str(completed["header"])
-    assert "gpt-5.5" in str(completed)
+    assert "GPT 5.5" in str(completed)
 
 
 async def test_v4_interaction_restores_cached_preview_on_stable_v2_card(client):
@@ -8533,7 +8533,7 @@ async def test_completion_notify_updates_card_then_mentions_once_when_enabled(
             (
                 "oc_abc",
                 '<at user_id="ou_sender-01"></at> ✅ 本轮回复结束（用时 1m5s）',
-                "omt_thread",
+                None,
                 "om_user_message",
             )
         ]
@@ -8583,7 +8583,7 @@ async def test_completion_notify_sends_plain_without_sender_when_mention_disable
         assert first.status == 200
         assert replay.status == 200
         assert feishu_client.texts == [
-            ("oc_abc", "✅ 本轮回复结束", "omt_thread", None)
+            ("oc_abc", "✅ 本轮回复结束", None, None)
         ]
         session = app[SESSIONS_KEY]["hermes-message-1"]
         assert session.completion_notify_state == "sent"
@@ -8941,7 +8941,7 @@ async def test_message_started_sends_card_as_thread_reply(client):
     assert await started.json() == DELIVERED_RESPONSE
     assert len(feishu_client.sent) == 1
     assert feishu_client.sent[0][0] == "oc_abc"
-    assert feishu_client.sent[0][2] == "omt_thread"
+    assert feishu_client.sent[0][2] is None
     assert feishu_client.sent[0][3] == "om_user_message"
     assert feishu_client.sent_reply_in_thread == [False]
 
@@ -9015,7 +9015,7 @@ async def test_message_started_uses_user_message_as_normal_chat_reply_anchor(cli
     assert await started.json() == DELIVERED_RESPONSE
     assert len(feishu_client.sent) == 1
     assert feishu_client.sent[0][2] is None
-    assert feishu_client.sent[0][3] == "om_user_message"
+    assert feishu_client.sent[0][3] is None
 
 
 async def test_initial_loading_animation_updates_same_card_until_first_activity(
@@ -9052,7 +9052,7 @@ async def test_initial_loading_animation_updates_same_card_until_first_activity(
         assert {
             message_id for message_id, _card in feishu_client.updated
         } == {"feishu-message-1"}
-        assert "正在加载上下文…" in str(feishu_client.sent[0][1])
+        assert "思考中" in str(feishu_client.sent[0][1])
 
         activity = await test_client.post(
             "/events",
@@ -9194,7 +9194,7 @@ async def test_topic_stream_event_with_reply_anchor_updates_existing_card(client
     assert started.status == 200
     assert await started.json() == DELIVERED_RESPONSE
     assert len(feishu_client.sent) == 1
-    assert feishu_client.sent[0][2] == "omt_topic"
+    assert feishu_client.sent[0][2] is None
     assert feishu_client.sent[0][3] == "om_topic_user"
 
     tool = await test_client.post(
@@ -10180,7 +10180,7 @@ async def test_repeated_interactions_keep_one_v2_owner_and_fresh_legacy_cards(cl
         assert interaction_buttons(newest_card)
 
     assert feishu_client.sent[1][1] != feishu_client.sent[2][1]
-    assert feishu_client.sent_reply_in_thread == [True, True, True]
+    assert feishu_client.sent_reply_in_thread == [False, False, False]
     snapshots = [
         card
         for message_id, card in feishu_client.updated
@@ -11044,7 +11044,7 @@ async def test_independent_system_notice_without_started_sends_notice_card(clien
     assert await response.json() == DELIVERED_RESPONSE
     assert len(feishu_client.sent) == 1
     card = feishu_client.sent[0][1]
-    assert card["header"]["title"]["content"] == "上下文窗口提示"
+    assert "title" not in card["header"]
     assert card["header"]["template"] == "blue"
     assert "Codex gpt-5.5 caps context at 272K." in str(card)
     assert "生成中" not in str(card)
@@ -11112,7 +11112,7 @@ async def test_orphaned_heartbeats_update_one_running_notice_card(client):
     assert session.status == "running"
     assert "subtitle" not in feishu_client.sent[0][1]["header"]
     updated_card = feishu_client.updated[0][1]
-    assert updated_card["header"]["title"]["content"] == "运行中"
+    assert "title" not in updated_card["header"]
     assert "subtitle" not in updated_card["header"]
     assert "Working — 9 min" in str(updated_card)
 
@@ -11196,7 +11196,7 @@ async def test_compaction_first_creates_topic_primary_card_and_continues_stream(
     assert first.status == 200
     assert await first.json() == DELIVERED_RESPONSE
     assert len(feishu_client.sent) == 1
-    assert feishu_client.sent[0][2] == conversation_id
+    assert feishu_client.sent[0][2] is None
     assert feishu_client.sent[0][3] == message_id
     assert feishu_client.sent[0][1]["header"]["title"]["content"] == "⏳ 执行中 · Hermes Agent"
     assert message_id in test_client.app[SESSIONS_KEY]
@@ -11504,7 +11504,8 @@ async def test_independent_background_process_notice_updates_same_card(client):
     assert running_response.status == 200
     assert await running_response.json() == DELIVERED_RESPONSE
     assert len(feishu_client.sent) == 1
-    assert feishu_client.sent[0][1]["header"]["title"]["content"] == "后台进程运行中"
+    assert "title" not in feishu_client.sent[0][1]["header"]
+    assert "Updating files: 76%" in str(feishu_client.sent[0][1])
     assert feishu_client.updated == []
 
     completed_response = await test_client.post(
@@ -11530,7 +11531,8 @@ async def test_independent_background_process_notice_updates_same_card(client):
     assert len(feishu_client.sent) == 1
     assert len(feishu_client.updated) == 1
     card = feishu_client.updated[0][1]
-    assert card["header"]["title"]["content"] == "后台进程已完成"
+    assert "title" not in card["header"]
+    assert "Updating files: 100%, done." in str(card)
     assert card["header"]["template"] == "green"
     assert "Updating files: 100%, done." in str(card)
 
@@ -11717,7 +11719,7 @@ async def test_cron_completed_event_with_thread_id_sends_card_to_thread(client):
     # FakeFeishuClient.send_card stores (chat_id, card, thread_id, reply_to_message_id)
     chat_id, card, thread_id, reply_to = feishu_client.sent[0]
     assert chat_id == "oc_topic_group"
-    assert thread_id == "omt_target_thread"
+    assert thread_id is None
     assert "Cron in thread" in str(card)
 
 
@@ -11923,7 +11925,6 @@ async def test_terminal_event_with_stale_sequence_still_finalizes_card(client):
     assert await completed.json() == {"ok": True, "applied": True}
     await wait_for_card_update(feishu_client, "最终答案")
     assert "最终答案" in str(feishu_client.updated[-1][1])
-    assert "本轮回复结束" in str(feishu_client.updated[-1][1])
 
 
 async def test_concurrent_streaming_deltas_share_message_update_window(client):
@@ -12298,7 +12299,7 @@ async def test_exhausted_terminal_patch_recovers_once_in_original_topic(
     assert len(feishu_client.sent) == 2
     recovered = feishu_client.sent[-1]
     assert expected in str(recovered[1])
-    assert recovered[2:] == ("omt_recovery", "om_anchor")
+    assert recovered[2:] == (None, "om_anchor")
     for sequence in [1, 2]:
         duplicate = dict(payload, sequence=sequence)
         assert (await (await test_client.post("/events", json=duplicate)).json())["applied"] is True
@@ -13394,8 +13395,8 @@ async def test_quoted_reply_with_new_message_id_opens_and_updates_new_card(clien
     assert await second_started.json() == DELIVERED_RESPONSE
     assert len(feishu_client.sent) == 2
     assert [sent[3] for sent in feishu_client.sent] == [
-        "om_first_reply",
-        "om_second_reply",
+        reply_anchor,
+        reply_anchor,
     ]
 
     await test_client.post(

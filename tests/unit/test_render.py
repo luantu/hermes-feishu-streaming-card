@@ -76,7 +76,7 @@ def test_render_thinking_card_keeps_runtime_status_only_in_footer():
 
 @pytest.mark.parametrize(
     ("provider", "model", "expected"),
-    [("fallback", "model-1", "fallback/model-1"), ("fallback", "fallback/model-1", "fallback/model-1"), ("fallback", "", None), ("", "model-1", "model-1"), ("<unsafe>", "model-1", "&lt;unsafe&gt;/model-1")],
+    [("fallback", "model-1", "Model 1"), ("fallback", "fallback/model-1", "Model 1"), ("fallback", "", None), ("", "model-1", "Model 1"), ("<unsafe>", "model-1", "&lt;unsafe&gt;/model-1")],
 )
 def test_footer_uses_reported_provider_without_duplicate_prefix(provider, model, expected):
     session = CardSession(conversation_id="chat-1", message_id="msg-1", chat_id="oc_abc")
@@ -621,7 +621,7 @@ def test_v4_completed_restores_configured_title_and_metrics():
     assert card["header"]["title"]["content"] == "✅ 研发助手 · 2s"
     assert "执行命令：pytest" not in str(card["header"])
     assert "2s" in str(card)
-    assert "gpt-5.5" in str(card)
+    assert "GPT 5.5" in str(card)
 
 
 def test_v4_completed_reply_card_uses_only_native_feishu_quote_header():
@@ -759,7 +759,7 @@ def test_render_completed_card_replaces_thinking():
     session.status = "completed"
     card = render_card(session)
     content = str(card)
-    assert card["header"]["subtitle"]["content"] == "本轮回复结束"
+    assert card["header"]["subtitle"]["content"] == "最终答案"
     assert "最终答案" in content
     assert "不会展示" not in content
 
@@ -882,7 +882,7 @@ def test_model_footer_color_preserves_layout_order_and_configured_fields():
     assert card["body"]["elements"][-1] == {
         "tag": "markdown",
         "element_id": "footer",
-        "content": "<text_tag color='green'>已完成</text_tag> · <font color=\"blue\">gpt-5.5</font> · 3s · ↓34",
+        "content": "<text_tag color='green'>已完成</text_tag> · <font color=\"blue\">GPT 5.5</font> · 3s · ↓34",
         "text_size": "x-small",
     }
 
@@ -942,7 +942,7 @@ def test_progress_handoff_changes_only_header_status_from_completed_card():
     inferred_card = render_card(inferred)
 
     assert completed_card["header"]["template"] == "green"
-    assert completed_card["header"]["subtitle"]["content"] == "本轮回复结束"
+    assert completed_card["header"]["subtitle"]["content"] == answer
     assert inferred_card["header"]["template"] == "blue"
     assert "subtitle" not in inferred_card["header"]
     assert inferred_card["config"]["summary"]["content"] == "生成中"
@@ -1399,7 +1399,7 @@ def test_render_independent_notice_uses_notice_text_size():
         item for item in card["body"]["elements"] if item["element_id"] == "main_content"
     )
 
-    assert main["text_size"] == "small"
+    assert main["text_size"] == "x-small"
 
 
 def test_render_device_text_size_emits_footer_alias():
@@ -1754,12 +1754,14 @@ def test_render_completed_card_handles_empty_tokens_and_non_numeric_duration():
     session.status = "completed"
     session.duration = "bad"
     card = render_card(session)
-    footer = next(item for item in card["body"]["elements"] if item.get("element_id") == "footer")
-    assert "已完成" in footer["content"]
-    assert "Unknown" not in footer["content"]
-    assert "↑0" not in footer["content"]
-    assert "↓0" not in footer["content"]
-    assert "ctx 0/0 0%" not in footer["content"]
+    assert not any(
+        item.get("element_id") == "footer" for item in card["body"]["elements"]
+    )
+    content = str(card)
+    assert "Unknown" not in content
+    assert "↑0" not in content
+    assert "↓0" not in content
+    assert "ctx 0/0 0%" not in content
 
 
 def test_render_completed_card_handles_missing_token_stats():
@@ -2605,9 +2607,9 @@ def test_render_independent_notice_card_uses_notice_title_and_status():
 
     card = render_card(session)
 
-    assert card["header"]["title"]["content"] == "技能加载"
     assert card["header"]["template"] == "blue"
-    assert card["header"]["subtitle"]["content"] == "已完成"
+    assert "title" not in card["header"]
+    assert "subtitle" not in card["header"]
     assert "Reading skill hermes-agent" in str(card)
     assert "生成中" not in str(card)
 

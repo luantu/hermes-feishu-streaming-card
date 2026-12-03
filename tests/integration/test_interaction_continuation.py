@@ -367,7 +367,7 @@ async def test_successive_failed_approvals_keep_scope_freeze_and_thread_route():
             mid, card, route = client.sent[-1]
             assert app[FEISHU_MESSAGE_IDS_KEY]["turn_fixture"] == mid
             assert f"AFTER_{identifier}" in str(card)
-            assert route["thread_id"] == "omt_fixture_thread"
+            assert route["thread_id"] is None
             assert route["reply_to_message_id"] == "om_fixture_parent" and route["reply_in_thread"]
             receipt = [card for receipt_mid, card in client.updated if receipt_mid == receipt_id][-1]
             assert f"EXACT_SCOPE_{identifier}" in str(receipt)

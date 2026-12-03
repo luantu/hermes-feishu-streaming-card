@@ -25,7 +25,7 @@ def test_generate_e2e_preview_writes_visual_and_card_json(tmp_path):
     assert "Hermes Agent" in svg
     assert "思考中" not in svg
     assert "执行中" in svg
-    assert "本轮回复结束" in svg
+    assert "已完成" in svg
     assert "读取资料" in svg
     assert "生成答案" in svg
     assert "&lt;font" not in svg
@@ -35,5 +35,5 @@ def test_generate_e2e_preview_writes_visual_and_card_json(tmp_path):
     assert cards["thinking"]["schema"] == "2.0"
     assert "已完成" not in cards["completed"]["header"]["subtitle"]["content"]
     assert "流式卡片" in cards["completed"]["header"]["subtitle"]["content"]
-    assert "思考与工具 · 2 次工具调用" in json.dumps(cards, ensure_ascii=False)
+    assert "工具 #2" in json.dumps(cards, ensure_ascii=False)
     assert "tool_summary" not in json.dumps(cards, ensure_ascii=False)

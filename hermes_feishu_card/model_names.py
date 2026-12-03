@@ -83,13 +83,23 @@ def _strip_provider_prefix(name: str) -> str:
             stuck = _STUCK_FAMILY.match(family)
             if stuck and stuck.group(1).lower() in _MODEL_FAMILIES:
                 return f"{stuck.group(1)}-{stuck.group(2)}-{rest}"
+            if family:
+                return f"{family}-{rest}"
         # 'qwen3.8-flash' splits into ('qwen3.8', 'flash'): if the first chunk
         # is a known family glued to its version, re-split them so the family
         # and the version both survive ('qwen-3.8-flash').
         stuck = _STUCK_FAMILY.match(first)
         if stuck and stuck.group(1).lower() in _MODEL_FAMILIES:
             return f"{stuck.group(1)}-{stuck.group(2)}-{rest}"
-        return rest
+        rest_head = re.split(r"[-/]", rest, maxsplit=1)[0]
+        rest_stuck = _STUCK_FAMILY.match(rest_head)
+        if (
+            rest_head.lower() in _MODEL_FAMILIES
+            or rest_head.lower() in _KNOWN_SERIES
+            or (rest_stuck and rest_stuck.group(1).lower() in _MODEL_FAMILIES)
+        ):
+            return rest
+        return name
     return name
 
 

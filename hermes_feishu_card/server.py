@@ -426,6 +426,8 @@ def _card_log(level: int, kind: str, **fields: Any) -> None:
             value = fields.get(key)
             if value is None or value == "":
                 continue
+            if key == "chat":
+                value = _diagnostic_id_hash(str(value))
             parts.append(f"{key}={value}")
         _lifecycle_logger.log(level, " | ".join(parts))
     except Exception:
@@ -6550,10 +6552,13 @@ async def _maybe_send_completion_notify(
         else ""
     )
     text = f"{mention_prefix}✅ 本轮回复结束{suffix}"
+    notice_thread = session.conversation_id
+    if notice_thread == session.chat_id or not notice_thread.startswith(("om_", "omt_")):
+        notice_thread = _thread_id_for_event(event) or (
+            session.reply_to_message_id if session.reply_in_thread else None)
     notice_scope = _restart_notice_scope(
         profile_id=_policy_profile_id(event), bot_id=bot_id, chat_id=session.chat_id,
-        thread_id=_thread_id_for_event(event) or (
-            session.reply_to_message_id if session.reply_in_thread else None),
+        thread_id=notice_thread,
     )
     notice_snapshot = _restart_notice_snapshot(app, notice_scope)
     try:
@@ -7653,8 +7658,12 @@ def _native_disposition_response(
 
 
 def _resolve_timeline_expanded(card_config: dict[str, Any]) -> bool | None:
+    if "timeline_expanded" not in card_config:
+        return None
     raw = card_config.get("timeline_expanded")
-    return raw if isinstance(raw, bool) else None
+    if raw is None:
+        return None
+    return _safe_bool(raw, False)
 
 def _footer_fields_for_session(
     app: web.Application, session: CardSession
@@ -8221,7 +8230,10 @@ def _restart_notice_scope(*, profile_id, bot_id, chat_id, thread_id) -> NoticeSc
             or (bot_profile and bot_profile != profile) or not chat_id
             or any(len(str(value or "")) > 256 for value in (bot_id, chat_id, thread_id))):
         return None
-    return NoticeScope(profile, bot, str(chat_id), str(thread_id or ""))
+    thread = str(thread_id or "")
+    if thread == str(chat_id):
+        thread = ""
+    return NoticeScope(profile, bot, str(chat_id), thread)
 
 
 def _restart_notice_snapshot(app, scope):

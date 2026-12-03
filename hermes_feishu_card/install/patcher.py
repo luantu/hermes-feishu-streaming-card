@@ -2387,9 +2387,15 @@ def _find_owned_cron_block(content: str):
     post_media = _render_cron_hook_block(indent, newline, media_aware=True)
     pre_media_silent = _with_silent_exception_handler(pre_media, indent, newline)
     post_media_silent = _with_silent_exception_handler(post_media, indent, newline)
-    if actual in (post_media, post_media_silent):
+    pre_media_legacy = _render_cron_hook_block(
+        indent, newline, media_aware=False, _legacy_handler=True
+    )
+    post_media_legacy = _render_cron_hook_block(
+        indent, newline, media_aware=True, _legacy_handler=True
+    )
+    if actual in (post_media, post_media_silent, post_media_legacy):
         media_aware = True
-    elif actual in (pre_media, pre_media_silent):
+    elif actual in (pre_media, pre_media_silent, pre_media_legacy):
         media_aware = False
     else:
         raise ValueError("corrupt cron patch markers")
@@ -2768,9 +2774,18 @@ def _exact_marker_line_index(lines, marker: str):
     return None
 
 
-def _render_hook_exception_handler(indent: str, newline: str):
+def _render_hook_exception_handler(indent: str, newline: str, *, _traceback: bool = True):
     inner_indent = _child_indent(indent)
     deeper_indent = _child_indent(inner_indent)
+    traceback_lines = [
+        f"{deeper_indent}import traceback as _hfc_tb{newline}",
+        (
+            f"{deeper_indent}print(\"[hermes-feishu-card] hook trace: \" "
+            f"+ \" <- \".join(f\"{{f.filename.rsplit('/', 1)[-1]}}:{{f.lineno}} {{f.name}}\" "
+            f"for f in _hfc_tb.extract_tb(_hfc_exc.__traceback__)[-4:]), "
+            f"file=_hfc_sys.stderr){newline}"
+        ),
+    ] if _traceback else []
     return [
         f"{indent}except Exception as _hfc_exc:{newline}",
         f"{inner_indent}try:{newline}",
@@ -2783,13 +2798,8 @@ def _render_hook_exception_handler(indent: str, newline: str):
         # The hook gives up and Hermes falls back to its native path, so this line is
         # often the only trace of a shape mismatch after a Hermes upgrade. Print the
         # innermost frames too: the class name alone cannot locate the call site.
-        f"{deeper_indent}import traceback as _hfc_tb{newline}",
-        (
-            f"{deeper_indent}print(\"[hermes-feishu-card] hook trace: \" "
-            f"+ \" <- \".join(f\"{{f.filename.rsplit('/', 1)[-1]}}:{{f.lineno}} {{f.name}}\" "
-            f"for f in _hfc_tb.extract_tb(_hfc_exc.__traceback__)[-4:]), "
-            f"file=_hfc_sys.stderr){newline}"
-        ),
+        # Historical renderers pass _traceback=False to reproduce pre-traceback bytes.
+        *traceback_lines,
         f"{inner_indent}except Exception:{newline}",
         f"{deeper_indent}pass{newline}",
     ]
@@ -3042,11 +3052,13 @@ def _scope_complete_hook_to_feishu(block, indent: str, newline: str):
 
 def _render_complete_hook_block(indent: str, newline: str):
     return _scope_complete_hook_to_feishu(
-        _render_unscoped_complete_hook_block(indent, newline), indent, newline
+        _render_unscoped_complete_hook_block(indent, newline, _historical=False),
+        indent,
+        newline,
     )
 
 
-def _render_unscoped_complete_hook_block(indent: str, newline: str):
+def _render_unscoped_complete_hook_block(indent: str, newline: str, *, _historical: bool = True):
     """Historical v5.0.5-v5.0.12 bytes, retained for exact owned migration."""
     inner_indent = _child_indent(indent)
     deeper_indent = _child_indent(inner_indent)
@@ -3125,7 +3137,7 @@ def _render_unscoped_complete_hook_block(indent: str, newline: str):
         f"{deepest_indent}response = _hfc_media_only(response){newline}",
         f"{deeper_indent}if _hfc_should_suppress(_hfc_platform, _hfc_card_delivered, _hfc_attachments, _hfc_native_delivery):{newline}",
         f"{deepest_indent}return None{newline}",
-        *_render_hook_exception_handler(indent, newline),
+        *_render_hook_exception_handler(indent, newline, _traceback=not _historical),
         f"{indent}{COMPLETE_PATCH_END}{newline}",
     ]
 
@@ -3140,7 +3152,7 @@ def _render_complete_hook_block_with_reply_anchor(indent: str, newline: str, *, 
     """
     inner_indent = _child_indent(indent)
     deeper_indent = _child_indent(inner_indent)
-    block = list(_render_unscoped_complete_hook_block(indent, newline))
+    block = list(_render_unscoped_complete_hook_block(indent, newline, _historical=not _scoped))
     anchor_lines = [
         f"{inner_indent}_hfc_completed_message_id = None{newline}",
         f"{inner_indent}try:{newline}",
@@ -3213,7 +3225,7 @@ def _render_pre_exact_complete_hook_block(indent: str, newline: str):
         f"{deeper_indent}response = _hfc_media_only(response){newline}",
         f"{inner_indent}if _hfc_should_suppress(_hfc_platform, _hfc_card_delivered, _hfc_attachments, _hfc_native_delivery):{newline}",
         f"{deeper_indent}return None{newline}",
-        *_render_hook_exception_handler(indent, newline),
+        *_render_hook_exception_handler(indent, newline, _traceback=False),
         f"{indent}{COMPLETE_PATCH_END}{newline}",
     ]
 
@@ -4269,6 +4281,7 @@ def _render_cron_hook_block(
     newline: str,
     *,
     media_aware: bool = False,
+    _legacy_handler: bool = False,
 ):
     inner_indent = _child_indent(indent)
     if media_aware:
@@ -4288,7 +4301,7 @@ def _render_cron_hook_block(
             f"{_child_indent(_child_indent(inner_indent))}cleaned_delivery_content = \"\"{newline}",
             f"{_child_indent(inner_indent)}else:{newline}",
             f"{_child_indent(_child_indent(inner_indent))}return None{newline}",
-            *_render_hook_exception_handler(indent, newline),
+            *_render_hook_exception_handler(indent, newline, _traceback=not _legacy_handler),
             f"{indent}{CRON_PATCH_END}{newline}",
         ]
     return [
@@ -4308,7 +4321,7 @@ def _render_cron_hook_block(
         f"{_child_indent(_child_indent(inner_indent))}pass{newline}",
         f"{inner_indent}if _hfc_emit_cron(locals()):{newline}",
         f"{_child_indent(inner_indent)}return None{newline}",
-        *_render_hook_exception_handler(indent, newline),
+        *_render_hook_exception_handler(indent, newline, _traceback=not _legacy_handler),
         f"{indent}{CRON_PATCH_END}{newline}",
     ]
 

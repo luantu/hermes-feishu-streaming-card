@@ -3074,14 +3074,23 @@ def _event_was_delivered(result: Any, event_name: str) -> bool:
     so we should still suppress the native response.
     """
     if not isinstance(result, dict):
-        return True
+        return event_name not in {"message.completed", "message.failed"}
     if result.get("ok") is False:
+        return False
+    if str(result.get("disposition") or "").strip().lower() in {
+        "native",
+        "deferred_native",
+    }:
         return False
     if result.get("applied") is False:
         if event_name in {"message.completed", "message.failed"}:
-            return True
+            return result.get("ok") is True
         return False
-    return True
+    if result.get("applied") is True:
+        return result.get("ok") is True
+    if event_name in {"message.completed", "message.failed"}:
+        return False
+    return result.get("ok") is not False
 
 
 def _register_native_media_text_suppression(

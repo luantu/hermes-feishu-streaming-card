@@ -663,7 +663,7 @@ async def test_installed_notice_hook_uses_sidecar_delivery_outcome_for_topic_fal
     assert len(feishu_client.delivery_calls) == 1
     delivery_kwargs = feishu_client.delivery_calls[0][1]
     assert delivery_kwargs["reply_to_message_id"] == "om_topic_user"
-    assert delivery_kwargs["thread_id"] == "omt_topic"
+    assert delivery_kwargs["thread_id"] is None
     assert delivery_kwargs["delivery_uuid"].startswith("hfc_")
     metrics = health["metrics"]
     assert metrics[metric_name] == 1

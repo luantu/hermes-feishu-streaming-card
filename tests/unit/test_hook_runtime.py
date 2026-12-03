@@ -4291,7 +4291,7 @@ def test_background_direct_send_uses_system_notice_card(
     assert timeout == hook_runtime.TERMINAL_TIMEOUT_SECONDS
     assert result.message_id == payload["message_id"]
     assert payload["event"] == "system.notice"
-    assert payload["conversation_id"] == "omt_topic"
+    assert payload["conversation_id"] == "oc_topic"
     assert payload["thread_id"] == "omt_topic"
     assert payload["data"]["notice_scope"] == "independent"
     assert payload["data"]["title"] == expected_title
@@ -7947,7 +7947,7 @@ def test_build_cron_event_from_feishu_job_origin():
     )
 
     assert payload["event"] == "message.completed"
-    assert payload["conversation_id"] == "job-1"
+    assert payload["conversation_id"] == "oc_cron"
     assert payload["message_id"].startswith("cron_")
     assert payload["chat_id"] == "oc_cron"
     assert payload["platform"] == "feishu"
@@ -7977,7 +7977,7 @@ def test_build_cron_event_uses_origin_message_as_topic_reply_anchor():
         }
     )
 
-    assert payload["conversation_id"] == "omt_topic"
+    assert payload["conversation_id"] == "oc_cron"
     assert payload["thread_id"] == "omt_topic"
     assert payload["data"]["reply_to_message_id"] == "om_create"
 
@@ -8297,8 +8297,8 @@ def test_build_cron_event_carries_thread_id_from_origin():
     assert payload is not None
     assert payload["thread_id"] == "omt_abc123"
     assert payload["chat_id"] == "oc_topic_group"
-    # conversation_id should use thread_id when available
-    assert payload["conversation_id"] == "omt_abc123"
+    # Fork policy: conversation_id always uses chat_id; thread_id is carried separately
+    assert payload["conversation_id"] == "oc_topic_group"
 
 
 def test_build_cron_event_carries_thread_id_from_resolved_targets():
@@ -8327,7 +8327,7 @@ def test_build_cron_event_carries_thread_id_from_resolved_targets():
     assert payload is not None
     assert payload["thread_id"] == "omt_from_target"
     assert payload["chat_id"] == "oc_group"
-    assert payload["conversation_id"] == "omt_from_target"
+    assert payload["conversation_id"] == "oc_group"
 
 
 def test_build_cron_event_resolved_target_thread_takes_priority_over_origin():
@@ -8377,8 +8377,8 @@ def test_build_cron_event_no_thread_id_without_origin_thread():
     assert payload is not None
     assert payload["thread_id"] == ""
     assert payload["chat_id"] == "oc_dm_group"
-    # conversation_id falls back to job id when no thread_id
-    assert payload["conversation_id"] == "job-no-thread"
+    # Fork policy: conversation_id always uses chat_id, even without a thread_id
+    assert payload["conversation_id"] == "oc_dm_group"
 
 
 def test_build_cron_event_thread_id_from_env_var(monkeypatch):
@@ -8398,7 +8398,7 @@ def test_build_cron_event_thread_id_from_env_var(monkeypatch):
 
     assert payload is not None
     assert payload["thread_id"] == "omt_env_thread"
-    assert payload["conversation_id"] == "omt_env_thread"
+    assert payload["conversation_id"] == "oc_group"
 
 
 def test_build_cron_event_origin_thread_takes_priority_over_env(monkeypatch):
@@ -8475,7 +8475,7 @@ def test_build_cron_event_non_feishu_origin_thread_does_not_leak():
     assert payload is not None
     assert payload["chat_id"] == "oc_group"
     assert payload["thread_id"] == ""
-    assert payload["conversation_id"] == "job-telegram-origin-thread"
+    assert payload["conversation_id"] == "oc_group"
 
 
 def test_build_cron_event_om_prefix_thread_id():
@@ -8497,7 +8497,7 @@ def test_build_cron_event_om_prefix_thread_id():
 
     assert payload is not None
     assert payload["thread_id"] == "om_older_format_123"
-    assert payload["conversation_id"] == "om_older_format_123"
+    assert payload["conversation_id"] == "oc_group"
 
 
 def test_build_cron_event_empty_thread_id_in_origin():
@@ -8519,7 +8519,7 @@ def test_build_cron_event_empty_thread_id_in_origin():
 
     assert payload is not None
     assert payload["thread_id"] == ""
-    assert payload["conversation_id"] == "job-empty-thread"
+    assert payload["conversation_id"] == "oc_group"
 
 
 def test_build_cron_event_none_thread_id_in_origin():
@@ -8541,7 +8541,7 @@ def test_build_cron_event_none_thread_id_in_origin():
 
     assert payload is not None
     assert payload["thread_id"] == ""
-    assert payload["conversation_id"] == "job-none-thread"
+    assert payload["conversation_id"] == "oc_group"
 
 
 def test_is_routing_intent():
@@ -9056,7 +9056,7 @@ def _install_fake_base_platform(monkeypatch, *, bracket_holder_names):
 
     BasePlatformAdapter._process_message_background = code_holder(
         ("capture_decomposed_base_context", "finalize_exact_base_no_text", "_send_final_text"))
-    BasePlatformAdapter._send_final_text = code_holder(("record_delivery",))
+    BasePlatformAdapter._send_final_text = code_holder(("record_delivery", "send_final_ledgered"))
     BasePlatformAdapter.send_final_ledgered = code_holder(bracket_holder_names)
 
     module = ModuleType("gateway.platforms.base")

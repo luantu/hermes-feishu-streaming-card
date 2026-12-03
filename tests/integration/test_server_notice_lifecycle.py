@@ -453,8 +453,14 @@ async def test_notice_delivery_does_not_claim_the_gateway_has_resumed():
 @pytest.mark.asyncio
 async def test_hook_registration_and_event_delivery_share_the_single_client_profile(monkeypatch):
     fake = Client()
-    app = server.create_app(fake, card_config={"flush_interval_ms": 0})
+    root_secret = b"n" * 32
+    app = server.create_app(
+        fake,
+        card_config={"flush_interval_ms": 0},
+        operations_transport_root_secret=root_secret,
+    )
     async with TestClient(TestServer(app)) as http:
+        monkeypatch.setattr(runtime, "read_transport_root_secret", lambda: root_secret)
         monkeypatch.setattr(runtime, "load_runtime_config", lambda: SimpleNamespace(
             enabled=True, event_url=str(http.make_url("/events")), timeout_seconds=2,
         ))
@@ -475,23 +481,23 @@ async def test_hook_registration_and_event_delivery_share_the_single_client_prof
         assert fake.deleted == []
         event = {
             "schema_version": "1", "event": "message.started", "platform": "feishu",
-            "conversation_id": "omt_target", "message_id": "om_user", "chat_id": "oc_fixture",
+            "conversation_id": "oc_fixture", "message_id": "om_user", "chat_id": "oc_fixture",
             "sequence": 1, "created_at": time.time(),
             "data": {"profile_id": "work", "reply_to_message_id": "om_anchor"},
         }
         assert (await http.post("/events", json=event)).status == 200
         await drain()
-        assert len(fake.sent) == 1
-        assert fake.deleted == ["om_online"]
+        assert len(fake.sent) == 2
+        assert fake.deleted == []
         # Subsequent notices are retired by actual updates to that message's owner.
-        assert (await register(http, "om_online_again", profile="work", thread="omt_target")).status == 200
+        assert (await register(http, "om_online_again", profile="work")).status == 200
         event.update(event="message.completed", sequence=2)
         event["data"]["answer"] = "完整结果保留"
         assert (await http.post("/events", json=event)).status == 200
         await drain()
-        assert fake.deleted == ["om_online", "om_online_again"]
+        assert fake.deleted == ["om_online_again"]
         assert app[server.SESSIONS_KEY]["work:om_user"].answer_text == "完整结果保留"
-        assert len(fake.sent) == 1
+        assert len(fake.sent) == 2
 
 
 @pytest.mark.asyncio

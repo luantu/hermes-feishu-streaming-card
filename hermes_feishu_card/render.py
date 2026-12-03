@@ -1049,7 +1049,12 @@ def _render_status(
     display_status = resolve_display_status(session, status_config or StatusConfig.defaults()).value
     if display_status == "completed":
         answer = normalize_stream_text(session.answer_text).strip()
-        return {"subtitle": answer or "已完成", "template": "green"}
+        if answer:
+            normalized = " ".join(answer.split())
+            if len(normalized) > CARD_QUOTE_SUMMARY_MAX_CHARS:
+                normalized = normalized[: CARD_QUOTE_SUMMARY_MAX_CHARS - 1].rstrip() + "…"
+            return {"subtitle": normalized, "template": "green"}
+        return {"subtitle": "已完成", "template": "green"}
     if display_status == "failed":
         return {"subtitle": "", "summary": "处理失败", "template": "red"}
     if display_status == "waiting":

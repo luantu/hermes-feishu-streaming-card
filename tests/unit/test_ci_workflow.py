@@ -427,7 +427,7 @@ def test_archive_safety_gate_preserves_real_platform_and_root_coverage():
     jobs = yaml.safe_load((ROOT / '.github/workflows/tests.yml').read_text())['jobs']
     job = jobs['release-archive-safety']
     assert job['timeout-minutes'] == 25
-    assert job['strategy']['matrix']['os'] == ['ubuntu-latest', 'macos-latest']
+    assert job['strategy']['matrix']['os'] == ['ubuntu-24.04', 'macos-latest']
     step = next(step for step in job['steps'] if step.get('name') == 'Verify actual archive construction and extraction')
     assert step['env']['HFC_ARCHIVE_ROOT_TEST'] == "${{ runner.os == 'Linux' && '1' || '0' }}"
     assert 'tests/unit/test_release_archives.py' in step['run']
